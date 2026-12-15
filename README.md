@@ -19,8 +19,9 @@ npm start              # http://localhost:3000
 ## 구조
 | 파일 | 역할 |
 |---|---|
-| `public/index.html` | 화면 (HTML·CSS·JS 한 파일) |
-| `server.js` | Express 백엔드 API, 입력 검사 |
+| `public/index.html`, `public/app.js` | 화면 (HTML·CSS / 동작 JS) |
+| `server.js` | Express 백엔드 API, 입력 검사, 보안 헤더, 시도 횟수 제한 |
+| `openapi.json` | API 명세 (Swagger UI: `/api-docs`) |
 | `db.js` | Supabase 접근. 요청한 사용자의 토큰으로 호출해 RLS 적용 |
 | `supabase.sql` | 표 3개(todos, tags, todo_tags), RLS 정책, 권한 |
 | `api.test.js` | 계정 분리 자동 검사 (`npm test`, `.env`에 테스트 계정 필요) |
@@ -39,8 +40,12 @@ npm start              # http://localhost:3000
 
 `/api/todos`는 `Authorization: Bearer <토큰>`이 필요합니다. 없으면 401, 다른 계정의 할 일이면 404입니다.
 
+서버를 켠 뒤 **http://localhost:3000/api-docs** 에서 Swagger 문서를 보고 바로 요청해 볼 수 있습니다 (명세: `openapi.json`).
+
 ## 보안
 - 키는 `.env`에만 두고 Git에 올리지 않습니다. publishable 키만 쓰고 service_role 키는 쓰지 않습니다.
 - RLS 정책 `(select auth.uid()) = user_id`로 다른 계정의 할 일은 조회·수정·삭제되지 않습니다. 검증 결과는 `docs/verification.md`에 있습니다.
+- 로그인·가입은 같은 IP에서 1분에 10번까지 (`express-rate-limit`).
+- `helmet` 보안 헤더와 CSP: 스크립트·글꼴은 이 서버 파일만 실행·사용합니다. 글꼴(Pretendard, SIL OFL)은 `public/fonts`에서 직접 제공합니다.
 
 1단계(로컬 SQLite) 버전은 첫 커밋에 있습니다.

@@ -1,11 +1,30 @@
 try { process.loadEnvFile(); } catch {} // .env가 없으면 db.js가 안내 메시지와 함께 멈춘다
 const path = require('path');
 const express = require('express');
+const helmet = require('helmet');
+const { rateLimit } = require('express-rate-limit');
+const swaggerUi = require('swagger-ui-express');
 const db = require('./db');
 
 const app = express();
+// 보안 헤더 (X-Powered-By 숨김, 클릭재킹·MIME 스니핑 방지, CSP: 스크립트·글꼴은 이 서버 것만)
+app.use(helmet({
+  contentSecurityPolicy: { directives: { 'script-src': ["'self'"], 'font-src': ["'self'"], 'img-src': ["'self'", 'data:'] } },
+}));
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
+
+// API 문서 (Swagger UI): http://localhost:3000/api-docs
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(require('./openapi.json'), { customSiteTitle: 'Todo Tada! API' }));
+
+// 로그인·가입 시도 제한: 같은 IP에서 1분에 10번까지 (비밀번호 무작위 대입 방지)
+app.use('/api/auth', rateLimit({
+  windowMs: 60_000,
+  limit: 10,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: '로그인 시도가 너무 많습니다. 1분 뒤에 다시 시도해 주세요' },
+}));
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
