@@ -166,14 +166,15 @@ Supabase 단계에서는 로그인을 붙이고, 각 할 일에 주인(사용자
 **시작 전 사용자가 직접 할 일** (Claude가 대신할 수 없음):
 1. supabase.com에 무료로 가입하고 새 프로젝트를 만든다. 이때 정한 DB 비밀번호는 따로 적어 둔다
 2. Claude가 알려 주는 키 이름과 대시보드 메뉴를 보고 키를 복사해서, `.env` 파일을 텍스트 편집기로 열어 **직접** 붙여 넣는다. 채팅창에는 붙여 넣지 않는다
-3. Claude가 주는 SQL(표 + RLS 정책)을 대시보드의 SQL Editor에 붙여 넣어 실행한다
+3. `supabase.sql` 파일(표 + RLS 정책 + 권한)을 대시보드의 SQL Editor에 붙여 넣어 실행한다
+4. (테스트용) Authentication → Sign In / Providers → Email에서 "Confirm email"을 끄면 가입 즉시 로그인된다
 
 #### US-201: 저장소를 Supabase로 교체
 **설명:** 개발자로서 화면은 그대로 두고 저장 위치만 Supabase로 바꾸고 싶다.
 
 **인수 조건:**
 - [ ] 백엔드만 `@supabase/supabase-js`로 Supabase에 접근한다. 화면 코드에는 Supabase 주소, 키, 라이브러리가 전혀 없다
-- [ ] `.env`에 `SUPABASE_URL`, `SUPABASE_ANON_KEY`(또는 publishable key)를 둔다. `.env.example`에는 키 이름만 적는다
+- [ ] `.env`에 `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`(예전 이름: anon key)를 둔다. `.env.example`에는 키 이름만 적는다
 - [ ] **`service_role`(secret) 키는 프로젝트 어디에도 쓰지 않는다**
 - [ ] 화면이 호출하는 백엔드 API의 경로와 응답 형식은 1단계와 같다
 - [ ] 할 일을 추가하면 Supabase Table Editor의 `todos` 표에 행이 생긴다
@@ -188,6 +189,7 @@ Supabase 단계에서는 로그인을 붙이고, 각 할 일에 주인(사용자
 - [ ] 상단에 내 이메일과 [로그아웃] 버튼이 보인다. 로그아웃하면 토큰을 지우고 로그인 화면으로 돌아간다
 - [ ] 토큰이 없거나 만료되어 백엔드가 `401`을 주면 로그인 화면으로 돌아간다
 - [ ] 비밀번호를 백엔드 로그나 DB에 따로 저장하지 않는다 (Supabase Auth가 관리)
+- [ ] 회원가입 비밀번호는 8자 이상 + 영문 대문자 + 영문 소문자 + 숫자 + 특수문자, 공백 없음. 입력하는 동안 조건별로 ✓가 바로 표시되고, 서버도 같은 조건으로 다시 검사한다 (로그인은 검사하지 않음)
 - [ ] 브라우저에서 확인
 
 #### US-203: 할 일마다 주인 기록 + RLS 정책
@@ -424,7 +426,7 @@ CREATE INDEX IF NOT EXISTS idx_todo_tags_tag ON todo_tags(tag_id);
 ```
 - `STRICT`: SQLite는 원래 자료형을 느슨하게 봐서 `INTEGER` 칸에 `'abc'`도 들어간다. `STRICT`를 붙이면 Postgres처럼 자료형을 검사해서, 1단계에서 들어간 값이 2단계에서 거부되는 일을 막는다.
 
-**2단계 — Supabase (SQL Editor에서 실행)**
+**2단계 — Supabase (`supabase.sql`, SQL Editor에서 실행)**
 ```sql
 create table todos (
   id         bigint generated always as identity primary key,
@@ -507,7 +509,8 @@ create policy "본인 연결 삭제" on todo_tags for delete using ((select auth
 |---|---|---|
 | `PORT` | `.env` | |
 | `SUPABASE_URL` | `.env` | |
-| `SUPABASE_ANON_KEY` | `.env` | RLS가 켜져 있어야 안전하다 |
+| `SUPABASE_PUBLISHABLE_KEY` | `.env` | 예전 이름 anon key. RLS가 켜져 있어야 안전하다 |
+| `TEST_A_*`, `TEST_B_*` | `.env` | `npm test`(계정 분리 검사)용 테스트 계정 |
 | `service_role` 키 | **쓰지 않음** | RLS를 건너뛰는 관리자 키 |
 | DB 비밀번호 | 따로 적어 둠, 코드에 넣지 않음 | 직접 접속하면 RLS가 적용되지 않음 |
 

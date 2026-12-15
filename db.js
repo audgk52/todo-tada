@@ -1,102 +1,116 @@
-// 1단계: SQLite 저장소. 2단계에서 이 파일만 Supabase 버전으로 교체한다.
-const path = require('path');
-const Database = require('better-sqlite3');
+// 2단계: Supabase(Postgres) 저장소. 1단계 SQLite 버전은 Git 첫 커밋에 있다.
+// 이 파일은 서버에서만 실행된다. 접속 키는 .env에서 읽고 브라우저로 보내지 않는다.
+const { createClient } = require('@supabase/supabase-js');
 
-const db = new Database(process.env.DB_PATH || path.join(__dirname, 'todo.db'));
-db.pragma('foreign_keys = ON');
-db.pragma('journal_mode = WAL');
+const URL = process.env.SUPABASE_URL;
+const KEY = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY;
+if (!URL || !KEY) throw new Error('.env에 SUPABASE_URL과 SUPABASE_PUBLISHABLE_KEY를 넣어 주세요 (.env.example 참고)');
 
-db.exec(`
-CREATE TABLE IF NOT EXISTS todos (
-  id         INTEGER PRIMARY KEY,
-  title      TEXT    NOT NULL CHECK (length(title) BETWEEN 1 AND 200),
-  done       INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1)),
-  due_date   TEXT    CHECK (due_date IS NULL OR date(due_date) IS due_date),
-  parent_id  INTEGER REFERENCES todos(id) ON DELETE CASCADE,
-  sort_order INTEGER,  -- 오늘 할 일 안에서 사용자가 정한 순서 (작을수록 위)
-  created_at TEXT    NOT NULL DEFAULT (datetime('now'))
-) STRICT;
-CREATE INDEX IF NOT EXISTS idx_todos_due    ON todos(due_date);
-CREATE INDEX IF NOT EXISTS idx_todos_parent ON todos(parent_id);
+const options = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
+const anon = createClient(URL, KEY, options);
 
-CREATE TABLE IF NOT EXISTS tags (
-  id    INTEGER PRIMARY KEY,
-  name  TEXT    NOT NULL UNIQUE CHECK (length(name) BETWEEN 1 AND 20),
-  color INTEGER NOT NULL CHECK (color BETWEEN 0 AND 7)
-) STRICT;
+// 요청마다 "그 사용자의 토큰"을 실은 클라이언트를 만든다. 그래야 Supabase가 RLS를 그 사용자 기준으로 적용한다.
+// service_role(secret) 키는 RLS를 건너뛰므로 쓰지 않는다.
+const as = token => createClient(URL, KEY, { ...options, global: { headers: { Authorization: `Bearer ${token}` } } });
 
-CREATE TABLE IF NOT EXISTS todo_tags (
-  todo_id INTEGER NOT NULL REFERENCES todos(id) ON DELETE CASCADE,
-  tag_id  INTEGER NOT NULL REFERENCES tags(id)  ON DELETE CASCADE,
-  PRIMARY KEY (todo_id, tag_id)
-) STRICT;
-CREATE INDEX IF NOT EXISTS idx_todo_tags_tag ON todo_tags(tag_id);
-`);
-
-// 이미 만들어진 todo.db에는 sort_order 칸이 없으므로 추가한다
-if (!db.prepare("SELECT 1 FROM pragma_table_info('todos') WHERE name = 'sort_order'").get())
-  db.exec('ALTER TABLE todos ADD COLUMN sort_order INTEGER');
-
-const q = {
-  todos: db.prepare('SELECT id, title, done, due_date, parent_id, sort_order, created_at FROM todos'),
-  todo: db.prepare('SELECT id, title, done, due_date, parent_id, sort_order, created_at FROM todos WHERE id = ?'),
-  links: db.prepare('SELECT tt.todo_id, t.name, t.color FROM todo_tags tt JOIN tags t ON t.id = tt.tag_id ORDER BY t.name'),
-  linksOf: db.prepare('SELECT t.name, t.color FROM todo_tags tt JOIN tags t ON t.id = tt.tag_id WHERE tt.todo_id = ? ORDER BY t.name'),
-  insertTodo: db.prepare('INSERT INTO todos (title, due_date, parent_id) VALUES (?, ?, ?)'),
-  deleteTodo: db.prepare('DELETE FROM todos WHERE id = ?'),
-  insertTag: db.prepare('INSERT OR IGNORE INTO tags (name, color) VALUES (?, (SELECT count(*) FROM tags) % 8)'),
-  tagId: db.prepare('SELECT id FROM tags WHERE name = ?'),
-  clearLinks: db.prepare('DELETE FROM todo_tags WHERE todo_id = ?'),
-  link: db.prepare('INSERT INTO todo_tags (todo_id, tag_id) VALUES (?, ?)'),
-  setOrder: db.prepare('UPDATE todos SET sort_order = ? WHERE id = ?'),
+class DbError extends Error {
+  constructor(error, status) {
+    super(error.message);
+    this.code = error.code;
+    this.status = error.status ?? status; // 401이면 토큰이 틀렸거나 만료됨
+  }
+}
+const ok = ({ data, error, status }) => {
+  if (error) throw new DbError(error, status);
+  return data;
 };
 
-const shape = (row, tags) => ({ ...row, done: row.done === 1, tags });
-
-// 태그 연결을 names 목록으로 통째로 바꾼다. 없는 태그는 새로 만든다.
-function setTags(todoId, names) {
-  q.clearLinks.run(todoId);
-  for (const name of names) {
-    q.insertTag.run(name);
-    q.link.run(todoId, q.tagId.get(name).id);
-  }
-}
-
-function listTodos() {
-  const tagsByTodo = new Map();
-  for (const { todo_id, name, color } of q.links.all()) {
-    if (!tagsByTodo.has(todo_id)) tagsByTodo.set(todo_id, []);
-    tagsByTodo.get(todo_id).push({ name, color });
-  }
-  return q.todos.all().map(r => shape(r, tagsByTodo.get(r.id) || []));
-}
-
-function getTodo(id) {
-  const row = q.todo.get(id);
-  return row ? shape(row, q.linksOf.all(id)) : null;
-}
-
-const addTodo = db.transaction(({ title, due_date = null, parent_id = null, tags = [] }) => {
-  const id = Number(q.insertTodo.run(title, due_date, parent_id).lastInsertRowid);
-  setTags(id, tags);
-  return getTodo(id);
+const COLS = 'id, title, done, due_date, parent_id, sort_order, created_at';
+// 할 일과 붙은 태그를 요청 한 번에 함께 읽는다 (todo_tags → tags 외래 키를 따라감)
+const WITH_TAGS = `${COLS}, todo_tags(tags(name, color))`;
+const shape = ({ todo_tags, ...row }) => ({
+  ...row,
+  tags: todo_tags.map(x => x.tags).sort((a, b) => a.name.localeCompare(b.name)),
 });
 
-// patch에 들어온 칸만 바꾼다. 없는 할 일이면 null.
-const updateTodo = db.transaction((id, patch) => {
-  if (!q.todo.get(id)) return null;
-  const cols = ['title', 'done', 'due_date'].filter(k => k in patch);
-  if (cols.length) {
-    const vals = cols.map(k => (k === 'done' ? (patch.done ? 1 : 0) : patch[k]));
-    db.prepare(`UPDATE todos SET ${cols.map(c => `${c} = ?`).join(', ')} WHERE id = ?`).run(...vals, id);
+// ---- 로그인 ----
+async function signUp(email, password) {
+  const data = ok(await anon.auth.signUp({ email, password }));
+  return { email: data.user?.email, access_token: data.session?.access_token ?? null };
+}
+
+async function signIn(email, password) {
+  const data = ok(await anon.auth.signInWithPassword({ email, password }));
+  return { email: data.user.email, access_token: data.session.access_token };
+}
+
+// ---- 할 일 ----
+// 서버가 토큰을 따로 검사하지 않는다. Supabase(PostgREST)가 요청마다 토큰 서명을 검사하고,
+// 틀리거나 만료됐으면 401을 돌려준다. 그래서 요청 한 번(왕복 0.3초 이상)을 아낀다.
+
+// 태그 연결을 names 목록으로 통째로 바꾼다. 없는 태그는 새로 만든다. fresh면 지울 연결이 없다.
+// ponytail: 여러 요청이라 중간에 실패하면 일부만 바뀔 수 있음. 필요해지면 Postgres 함수(RPC) 하나로 묶는다.
+async function setTags(db, todoId, names, fresh = false) {
+  const [, haveRes, countRes] = await Promise.all([
+    fresh ? null : db.from('todo_tags').delete().eq('todo_id', todoId).then(ok),
+    names.length ? db.from('tags').select('id, name').in('name', names) : { data: [] },
+    names.length ? db.from('tags').select('id', { count: 'exact', head: true }) : { count: 0 },
+  ]);
+  if (!names.length) return;
+  const have = ok(haveRes);
+  const missing = names.filter(n => !have.some(t => t.name === n));
+  if (missing.length) {
+    const made = ok(await db.from('tags')
+      .upsert(missing.map((name, i) => ({ name, color: ((countRes.count ?? 0) + i) % 8 })), { onConflict: 'user_id,name', ignoreDuplicates: true })
+      .select('id, name'));
+    have.push(...made);
+    // 동시에 같은 태그가 만들어져 upsert가 건너뛴 경우를 위해 한 번 더 읽는다
+    if (have.length < names.length) have.push(...ok(await db.from('tags').select('id, name').in('name', missing)));
   }
-  if (patch.tags) setTags(id, patch.tags);
-  return getTodo(id);
-});
+  const ids = [...new Set(names.map(n => have.find(t => t.name === n)?.id).filter(Boolean))];
+  ok(await db.from('todo_tags').insert(ids.map(tag_id => ({ todo_id: todoId, tag_id }))));
+}
 
-const deleteTodo = id => q.deleteTodo.run(id).changes > 0;
+async function listTodos(token) {
+  return ok(await as(token).from('todos').select(WITH_TAGS)).map(shape);
+}
 
-// ids 순서대로 sort_order를 0, 1, 2…로 매긴다. 없는 id는 건너뛴다.
-const reorderTodos = db.transaction(ids => ids.forEach((id, i) => q.setOrder.run(i, id)));
+async function getTodo(token, id, db = as(token)) {
+  const row = ok(await db.from('todos').select(WITH_TAGS).eq('id', id).maybeSingle());
+  return row ? shape(row) : null; // 없거나, 남의 할 일이라 RLS가 숨기면 null
+}
 
-module.exports = { listTodos, getTodo, addTodo, updateTodo, deleteTodo, reorderTodos };
+async function addTodo(token, { title, due_date = null, parent_id = null, tags = [] }) {
+  const db = as(token);
+  const row = ok(await db.from('todos').insert({ title, due_date, parent_id }).select(WITH_TAGS).single());
+  if (!tags.length) return shape(row); // 태그가 없으면 요청 1번으로 끝
+  await setTags(db, row.id, tags, true);
+  return getTodo(token, row.id, db);
+}
+
+// patch에 들어온 칸만 바꾼다. 없는 할 일이거나 남의 할 일이면 null.
+async function updateTodo(token, id, patch) {
+  const db = as(token);
+  const cols = Object.fromEntries(['title', 'done', 'due_date'].filter(k => k in patch).map(k => [k, patch[k]]));
+  const q = Object.keys(cols).length
+    ? db.from('todos').update(cols).eq('id', id).select(WITH_TAGS)
+    : db.from('todos').select(WITH_TAGS).eq('id', id);
+  const [row] = ok(await q);
+  if (!row) return null;
+  if (!patch.tags) return shape(row); // 태그를 안 바꾸면 요청 1번으로 끝
+  await setTags(db, id, patch.tags);
+  return getTodo(token, id, db);
+}
+
+// 지운 행이 없으면(없거나 남의 할 일) false
+async function deleteTodo(token, id) {
+  return ok(await as(token).from('todos').delete().eq('id', id).select('id')).length > 0;
+}
+
+// ids 순서대로 sort_order를 0, 1, 2…로 매긴다. 남의 할 일은 RLS 때문에 바뀌지 않는다.
+async function reorderTodos(token, ids) {
+  const db = as(token);
+  await Promise.all(ids.map(async (id, i) => ok(await db.from('todos').update({ sort_order: i }).eq('id', id))));
+}
+
+module.exports = { DbError, signUp, signIn, listTodos, getTodo, addTodo, updateTodo, deleteTodo, reorderTodos };

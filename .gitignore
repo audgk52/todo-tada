@@ -4,3 +4,4 @@ todo.db
 todo.db-*
 .DS_Store
 .claude/
+.serena/

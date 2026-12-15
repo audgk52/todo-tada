@@ -103,6 +103,30 @@
   .icon.del:hover { background: var(--danger-soft); color: var(--danger); }
   .empty { padding: 20px 12px 24px; text-align: center; color: var(--faint); font-size: 14px; }
 
+  .todo.pending { opacity: .55; pointer-events: none; } /* 저장 중인 새 할 일 */
+
+  /* 로그인 */
+  [hidden] { display: none !important; }
+  .auth { max-width: 380px; width: 100%; justify-self: center; padding: 28px; display: grid; gap: 12px; }
+  .auth h2 { font-size: 18px; }
+  .auth p { margin: 0; color: var(--muted); font-size: 14px; }
+  .auth input { height: 42px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 10px; outline: 0; background: #fff; }
+  .auth input:focus { border-color: var(--accent); }
+  .auth .row { display: flex; gap: 8px; }
+  .auth .row button { flex: 1; height: 40px; }
+  .secondary { border: 1px solid var(--line-strong); border-radius: 10px; font-weight: 600; font-size: 14px; background: var(--card); }
+  .secondary:hover { border-color: var(--text); }
+  .rules { list-style: none; margin: -4px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; font-size: 12.5px; color: var(--muted); }
+  .rules li::before { content: '○ '; }
+  .rules li.ok { color: #1f8a4c; }
+  .rules li.ok::before { content: '✓ '; }
+  .auth .msg { font-size: 13px; min-height: 1.2em; color: var(--danger); }
+  .auth .msg.info { color: var(--accent); }
+  .me { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  .me button { font-size: 13px; color: var(--muted); text-decoration: underline; }
+  .me button:hover { color: var(--text); }
+  .head-right { display: grid; justify-items: end; gap: 8px; }
+
   /* 오늘 할 일: 순위 + 드래그 */
   .today-card { border-color: #e2e2f8; }
   .rank { flex: none; width: 20px; margin-top: 1px; text-align: center; font-size: 13px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
@@ -120,8 +144,26 @@
       <p class="eyebrow" id="dateline"></p>
       <h1>Todo Tada<span class="bang">!</span></h1>
     </div>
-    <div class="stats" id="stats"></div>
+    <div class="head-right" id="headRight" hidden>
+      <div class="me"><span id="meEmail"></span><button type="button" id="logout">로그아웃</button></div>
+      <div class="stats" id="stats"></div>
+    </div>
   </header>
+
+  <form id="auth" class="card auth" hidden autocomplete="on">
+    <h2>로그인</h2>
+    <p>내 할 일은 내 계정에서만 보입니다.</p>
+    <input id="email" type="email" placeholder="이메일" aria-label="이메일" autocomplete="username" required>
+    <input id="password" type="password" placeholder="비밀번호" aria-label="비밀번호" autocomplete="current-password" required aria-describedby="rules">
+    <ul class="rules" id="rules" hidden aria-live="polite" aria-label="회원가입 비밀번호 조건"></ul>
+    <div class="row">
+      <button class="primary" id="loginBtn">로그인</button>
+      <button type="button" class="secondary" id="signupBtn">회원가입</button>
+    </div>
+    <p class="msg" id="authMsg" role="alert"></p>
+  </form>
+
+  <div id="app" hidden style="display:grid;gap:20px">
 
   <form id="add" class="card composer" autocomplete="off">
     <input id="title" type="text" placeholder="무엇을 해야 하나요?" aria-label="새 할 일 제목" maxlength="200">
@@ -154,6 +196,7 @@
     </div>
     <ul id="today"></ul>
   </section>
+  </div>
 </main>
 <datalist id="tagList"></datalist>
 
@@ -202,13 +245,15 @@ function h(tag, props = {}, ...children) {
   return el;
 }
 
+// 로그인 토큰. 서버가 이 토큰으로 Supabase를 호출해서 RLS가 "내 할 일만" 거른다.
+let token = localStorage.getItem('tada_token');
+
 async function api(method, path, body) {
   $('error').textContent = '';
-  const res = await fetch(path, {
-    method,
-    headers: body ? { 'Content-Type': 'application/json' } : {},
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  const headers = body ? { 'Content-Type': 'application/json' } : {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  if (res.status === 401 && path.startsWith('/api/todos')) { logout('로그인이 만료되었습니다. 다시 로그인하세요'); throw new Error('401'); }
   if (!res.ok) {
     const msg = (await res.json().catch(() => ({}))).error || `요청 실패 (${res.status})`;
     $('error').textContent = msg;
@@ -218,13 +263,27 @@ async function api(method, path, body) {
 }
 
 async function load() {
-  todos = await api('GET', '/api/todos');
+  const asked = token;
+  const list = await api('GET', '/api/todos');
+  if (token !== asked) return; // 그사이 로그아웃·다른 계정 로그인이면 버린다
+  todos = list;
   render();
 }
 
+// 이미 있는 태그면 그 색을, 처음 보는 태그면 임시 색을 쓴다 (저장되면 서버 값으로 바뀜)
+const guessTags = names => names.map(name => todos.flatMap(t => t.tags).find(x => x.name === name) || { name, color: 7 });
+
+// 화면을 먼저 바꾸고(낙관적 업데이트) 서버에 저장한다. 실패하면 되돌린다.
 async function update(id, patch) {
-  const updated = await api('PATCH', `/api/todos/${id}`, patch);
-  todos = todos.map(t => (t.id === id ? updated : t));
+  const before = todos;
+  todos = todos.map(t => (t.id === id ? { ...t, ...patch, ...(patch.tags && { tags: guessTags(patch.tags) }) } : t));
+  render();
+  try {
+    const updated = await api('PATCH', `/api/todos/${id}`, patch);
+    todos = todos.map(t => (t.id === id ? updated : t));
+  } catch {
+    todos = before;
+  }
   render();
 }
 
@@ -259,7 +318,7 @@ const byOrder = (a, b) =>
   a.id - b.id;
 
 function item(t, opts = {}) {
-  const li = h('li', { className: 'todo' + (t.done ? ' done' : '') });
+  const li = h('li', { className: 'todo' + (t.done ? ' done' : '') + (t.pending ? ' pending' : '') });
   li.dataset.id = t.id;
 
   if (opts.rank) {
@@ -326,9 +385,10 @@ function item(t, opts = {}) {
   const del = h('button', { type: 'button', className: 'icon del', html: ICON.trash, ariaLabel: '삭제', title: '삭제' });
   del.onclick = async () => {
     if (!confirm(`"${t.title}"을(를) 삭제할까요?`)) return;
-    await api('DELETE', `/api/todos/${t.id}`);
+    const before = todos;
     todos = todos.filter(x => x.id !== t.id && x.parent_id !== t.id);
     render();
+    try { await api('DELETE', `/api/todos/${t.id}`); } catch { todos = before; render(); }
   };
 
   li.append(check, h('div', { className: 'body' }, title, meta), h('div', { className: 'actions' }, tagBtn, dateBtn, del));
@@ -467,18 +527,109 @@ $('add').onsubmit = async e => {
   newDue = null;
   renderComposer();
   $('title').focus();
+  // 저장되기 전에도 바로 보이게 임시 항목을 넣는다 (가장 큰 id라 정렬상 맨 뒤, 저장 중에는 누를 수 없음)
+  const temp = { id: Number.MAX_SAFE_INTEGER, title, done: false, due_date: draft.due_date, parent_id: null, sort_order: null, tags: guessTags(draft.tags), pending: true };
+  todos.push(temp);
+  render();
   try {
-    todos.push(await api('POST', '/api/todos', draft));
+    const saved = await api('POST', '/api/todos', draft);
+    todos = todos.map(t => (t === temp ? saved : t));
     render();
   } catch {
+    todos = todos.filter(t => t !== temp);
+    render();
     if (!$('title').value) { $('title').value = draft.title; newTags = draft.tags; newDue = draft.due_date; renderComposer(); }
   }
 };
 
 $('search').oninput = () => { query = $('search').value.trim(); render(); };
 
+// ---- 로그인 화면 ----
+function showApp(loggedIn) {
+  $('auth').hidden = loggedIn;
+  $('app').hidden = !loggedIn;
+  $('headRight').hidden = !loggedIn;
+  $('meEmail').textContent = loggedIn ? localStorage.getItem('tada_email') || '' : '';
+}
+
+function logout(message = '') {
+  token = null;
+  localStorage.removeItem('tada_token');
+  localStorage.removeItem('tada_email');
+  todos = [];
+  render(); // 이전 계정의 목록을 화면에서도 바로 지운다
+  showApp(false);
+  $('authMsg').className = 'msg';
+  $('authMsg').textContent = message;
+  $('email').focus();
+}
+
+async function authenticate(path) {
+  const form = $('auth');
+  if (!form.reportValidity()) return;
+  $('authMsg').className = 'msg';
+  $('authMsg').textContent = '';
+  const res = await fetch(path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: $('email').value, password: $('password').value }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { $('authMsg').textContent = data.error || `요청 실패 (${res.status})`; return; }
+  if (!data.access_token) { $('authMsg').className = 'msg info'; $('authMsg').textContent = data.message; return; }
+  token = data.access_token;
+  localStorage.setItem('tada_token', token);
+  localStorage.setItem('tada_email', data.email);
+  $('password').value = '';
+  showApp(true);
+  load();
+}
+
+// 회원가입 비밀번호 조건 (서버 server.js의 PASSWORD_RULES와 같아야 한다)
+const PASSWORD_RULES = [
+  ['8자 이상', p => p.length >= 8],
+  ['영문 대문자', p => /[A-Z]/.test(p)],
+  ['영문 소문자', p => /[a-z]/.test(p)],
+  ['숫자', p => /[0-9]/.test(p)],
+  ['특수문자', p => /[^A-Za-z0-9\s]/.test(p)],
+  ['공백 없음', p => p.length > 0 && !/\s/.test(p)],
+];
+function checkPassword() {
+  const p = $('password').value;
+  $('rules').hidden = !p;
+  $('rules').replaceChildren(...PASSWORD_RULES.map(([label, test]) =>
+    h('li', { className: test(p) ? 'ok' : '' }, label)));
+  return PASSWORD_RULES.every(([, test]) => test(p));
+}
+$('password').oninput = checkPassword;
+
+$('auth').onsubmit = e => { e.preventDefault(); authenticate('/api/auth/login'); };
+$('signupBtn').onclick = () => {
+  if (!checkPassword()) {
+    $('authMsg').className = 'msg';
+    $('authMsg').textContent = '비밀번호가 아래 조건을 모두 만족해야 가입할 수 있습니다';
+    $('password').focus();
+    return;
+  }
+  authenticate('/api/auth/signup');
+};
+$('logout').onclick = () => logout();
+
 renderComposer();
-load();
+showApp(Boolean(token));
+if (token) load();
+
+// 인증 메일 링크를 누르고 돌아오면 Supabase가 주소 # 뒤에 결과를 붙인다
+const linkResult = new URLSearchParams(location.hash.slice(1));
+if (linkResult.has('error_code') || linkResult.has('access_token')) {
+  history.replaceState(null, '', location.pathname);
+  if (!token) {
+    const expired = linkResult.get('error_code') === 'otp_expired';
+    $('authMsg').className = linkResult.has('error_code') ? 'msg' : 'msg info';
+    $('authMsg').textContent = linkResult.has('error_code')
+      ? (expired ? '인증 링크가 만료되었거나 이미 사용되었습니다. 가장 최근 메일의 링크를 쓰거나, 이미 인증했다면 바로 로그인하세요' : '인증에 실패했습니다: ' + linkResult.get('error_description'))
+      : '이메일 인증이 끝났습니다. 로그인하세요';
+  }
+}
 </script>
 </body>
 </html>
