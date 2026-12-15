@@ -105,6 +105,21 @@
 
   .todo.pending { opacity: .55; pointer-events: none; } /* 저장 중인 새 할 일 */
 
+  /* 타이머 (오늘 목록) */
+  .timer { flex: none; display: flex; align-items: center; gap: 2px; margin-top: -3px; }
+  .timer-time { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--text); min-width: 44px; text-align: right; padding: 2px 4px; border-radius: 6px; }
+  .timer-time:hover { background: var(--bg); }
+  .timer.over .timer-time { color: var(--danger); font-weight: 600; }
+  .set-timer { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border-radius: 8px; font-size: 12px; color: var(--faint); border: 1px dashed var(--line-strong); }
+  .set-timer:hover { color: var(--accent); border-color: var(--accent); }
+  .set-timer svg { width: 13px; height: 13px; }
+  .timer-input { width: 92px; height: 26px; font-size: 13px; }
+  .timer.running .timer-time { color: var(--accent); font-weight: 600; }
+  .timer.running .icon.play { color: var(--accent); background: var(--accent-soft); }
+  .timer .reset { visibility: hidden; }
+  .timer.has-time .reset { visibility: visible; }
+  .total { font-size: 12px; color: #1f8a4c; background: #e7f6ec; border-radius: 6px; padding: 1px 7px; font-variant-numeric: tabular-nums; }
+
   /* 하위 할 일 */
   .todo.child { padding-left: 42px; }
   .todo.child .check { width: 17px; height: 17px; }
@@ -139,6 +154,14 @@
   .month .day-name { font-weight: 500; }
   .block { cursor: pointer; }
   .block:hover { box-shadow: 0 0 0 1.5px var(--accent); }
+
+  /* 확인 창 (브라우저 confirm 대신: 내장 브라우저 등에서 confirm이 막혀도 동작) */
+  dialog#ask { border: 0; border-radius: 14px; padding: 20px; width: min(360px, calc(100vw - 32px)); box-shadow: 0 20px 60px rgb(0 0 0 / .2); color: var(--text); }
+  dialog#ask::backdrop { background: rgb(20 20 18 / .35); }
+  #askMsg { margin: 0 0 16px; white-space: pre-line; font-size: 15px; }
+  .ask-row { display: flex; justify-content: flex-end; gap: 8px; }
+  .ask-row button { height: 36px; padding: 0 16px; }
+  .ask-row .danger { background: var(--danger); }
 
   /* 상세 창 */
   dialog#detail { border: 0; border-radius: 16px; padding: 0; width: min(480px, calc(100vw - 32px)); box-shadow: 0 20px 60px rgb(0 0 0 / .18); color: var(--text); }
@@ -284,6 +307,14 @@
 </main>
 <datalist id="tagList"></datalist>
 
+<dialog id="ask" aria-labelledby="askMsg">
+  <p id="askMsg"></p>
+  <div class="ask-row">
+    <button type="button" class="secondary" id="askNo">취소</button>
+    <button type="button" class="primary" id="askYes">확인</button>
+  </div>
+</dialog>
+
 <dialog id="detail" aria-labelledby="dTitle">
   <div class="detail" id="detailBody">
     <div class="detail-top">
@@ -317,6 +348,10 @@ const ICON = {
   cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
   tag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 12V4.5A1.5 1.5 0 0 1 4.5 3H12l9 9-9 9-9-9z"/><circle cx="7.5" cy="7.5" r="1.3" fill="currentColor"/></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1"/><rect x="13.5" y="5" width="4" height="14" rx="1"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2.5h5"/></svg>',
+  reset: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v4.5h4.5"/></svg>',
   sub: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4v9a3 3 0 0 0 3 3h11M15 12l4 4-4 4"/></svg>',
   grip: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>',
 };
@@ -373,6 +408,7 @@ async function load() {
   const list = await api('GET', '/api/todos');
   if (token !== asked) return; // 그사이 로그아웃·다른 계정 로그인이면 버린다
   todos = list;
+  loadTimers();
   render();
 }
 
@@ -381,6 +417,11 @@ const guessTags = names => names.map(name => todos.flatMap(t => t.tags).find(x =
 
 // 화면을 먼저 바꾸고(낙관적 업데이트) 서버에 저장한다. 실패하면 되돌린다.
 async function update(id, patch) {
+  if (patch.done === true) {
+    stopTimer(id); // 완료하면 타이머를 멈추고 걸린 시간을 확정한다
+    // 상위 할 일을 완료하면 남은 하위 할 일도 함께 완료한다 (완료를 풀 때는 하위를 건드리지 않음)
+    todos.filter(k => k.parent_id === id && !k.done).forEach(k => update(k.id, { done: true }));
+  }
   const before = todos;
   todos = todos.map(t => (t.id === id ? { ...t, ...patch, ...(patch.tags && { tags: guessTags(patch.tags) }) } : t));
   render();
@@ -471,6 +512,7 @@ function item(t, opts = {}) {
     const parent = todos.find(x => x.id === t.parent_id);
     if (parent) meta.append(h('span', { className: 'parent-name' }, '↳ ' + parent.title));
   }
+  if (t.done && !t.parent_id && spentMs(t.id) >= 1000) meta.append(h('span', { className: 'total', title: '끝낼 때까지 걸린 총 시간' }, `⏱ 총 ${totalLabel(spentMs(t.id))}` + (timers[t.id]?.target ? ` (예상 ${totalLabel(timers[t.id].target)})` : '')));
   if (t.due_date && !opts.rank) { // 오늘 목록에서는 날짜가 모두 오늘이라 생략
     const cls = t.due_date === todayStr() ? ' today' : (!t.done && t.due_date < todayStr() ? ' over' : '');
     meta.append(h('span', { className: 'due' + cls, html: ICON.cal }, dueLabel(t.due_date)));
@@ -505,18 +547,163 @@ function item(t, opts = {}) {
   del.onclick = () => removeTodo(t);
 
   li.append(check, h('div', { className: 'body' }, title, meta), h('div', { className: 'actions' }, subBtn || null, tagBtn, dateBtn, del));
+  if (opts.timer && !t.done && !t.pending) li.append(timerControls(t));
   return li;
 }
+
+// 확인 창: confirm() 대신 쓴다. 예를 누르면 true, 취소·Esc·바깥을 누르면 false.
+function ask(message, yesLabel = '확인', danger = false) {
+  const box = $('ask');
+  $('askMsg').textContent = message;
+  $('askYes').textContent = yesLabel;
+  $('askYes').classList.toggle('danger', danger);
+  box.returnValue = '';
+  box.showModal();
+  $('askNo').focus(); // 실수로 Enter를 눌러도 취소되게
+  return new Promise(resolve => box.addEventListener('close', () => resolve(box.returnValue === 'yes'), { once: true }));
+}
+$('askYes').onclick = () => $('ask').close('yes');
+$('askNo').onclick = () => $('ask').close();
+$('ask').addEventListener('click', e => { if (e.target === $('ask')) $('ask').close(); });
+
+// ---- 타이머: 예상 시간을 정해 두고 거꾸로 센다. 이 브라우저(localStorage)에 계정별로 저장한다. ----
+// timers[id] = { target: 정한 시간(ms), spent: 지금까지 쓴 ms, startedAt: 세는 중이면 시작 시각, 아니면 null, rang: 시간 끝 알림을 울렸는지 }
+// 남은 시간 = target - 쓴 시간. 0을 넘기면 초과 시간을 빨갛게 계속 센다 (완료할 때 실제 걸린 시간을 남기려고).
+// ponytail: 브라우저에만 저장. 다른 기기에서도 보려면 todos 표에 칸을 추가해 서버에 저장한다.
+const timerKey = () => 'tada_timers:' + (localStorage.getItem('tada_email') || '');
+let timers = {};
+const loadTimers = () => { try { timers = JSON.parse(localStorage.getItem(timerKey())) || {}; } catch { timers = {}; } };
+const saveTimers = () => localStorage.setItem(timerKey(), JSON.stringify(timers));
+const spentMs = id => { const x = timers[id]; return x ? x.spent + (x.startedAt ? Date.now() - x.startedAt : 0) : 0; };
+const leftMs = id => (timers[id]?.target ?? 0) - spentMs(id);
+
+function stopTimer(id) {
+  const x = timers[id];
+  if (!x?.startedAt) return;
+  x.spent += Date.now() - x.startedAt;
+  x.startedAt = null;
+  saveTimers();
+}
+function toggleTimer(id) {
+  const x = timers[id];
+  if (x.startedAt) stopTimer(id);
+  else {
+    Object.keys(timers).forEach(stopTimer); // 한 번에 하나만 센다
+    x.startedAt = Date.now();
+    saveTimers();
+  }
+  render();
+}
+async function resetTimer(id, title) {
+  if (!(await ask(`"${title}"의 타이머를 처음(${clock(timers[id].target)})으로 되돌릴까요?`, '리셋'))) return;
+  Object.assign(timers[id], { spent: 0, startedAt: null, rang: false });
+  saveTimers();
+  render();
+}
+
+// "1:30" → 1시간 30분, "90" → 90분, "1시간 30분", "45분" 도 받는다. 못 읽으면 null.
+function parseDuration(text) {
+  const v = text.trim().replace(/\s+/g, '');
+  let m;
+  if ((m = v.match(/^(\d+):(\d{1,2})$/))) return (+m[1] * 60 + +m[2]) * 60000;
+  if ((m = v.match(/^(\d+)$/))) return +m[1] * 60000;
+  if ((m = v.match(/^(?:(\d+)시간)?(?:(\d+)분)?$/)) && (m[1] || m[2])) return ((+m[1] || 0) * 60 + (+m[2] || 0)) * 60000;
+  return null;
+}
+function editTarget(t, box) {
+  const x = timers[t.id];
+  const input = h('input', { type: 'text', className: 'tag-input timer-input', value: x?.target ? clock(x.target).replace(/:00$/, '') : '', placeholder: '1:30 또는 90', ariaLabel: `${t.title} 예상 시간 (시:분 또는 분)`, title: '예상 시간: 1:30(1시간 30분) 또는 90(분)' });
+  let done = false;
+  const finish = save => {
+    if (done) return;
+    done = true;
+    const ms = save && parseDuration(input.value);
+    if (ms) {
+      timers[t.id] = { target: ms, spent: x?.spent || 0, startedAt: x?.startedAt || null, rang: false };
+      saveTimers();
+    } else if (save && input.value.trim()) $('error').textContent = '예상 시간은 1:30(1시간 30분) 또는 90(분)처럼 적어 주세요';
+    render();
+  };
+  input.onkeydown = e => {
+    if (e.isComposing) return;
+    if (e.key === 'Enter') finish(true);
+    if (e.key === 'Escape') finish(false);
+  };
+  input.onblur = () => finish(true);
+  box.replaceChildren(input);
+  input.focus();
+  input.select();
+}
+
+const clock = ms => { // 0:05, 12:34, 1:30:00
+  const sec = Math.floor(Math.abs(ms) / 1000), hh = Math.floor(sec / 3600), mm = Math.floor(sec / 60) % 60, ss = String(sec % 60).padStart(2, '0');
+  return hh ? `${hh}:${String(mm).padStart(2, '0')}:${ss}` : `${mm}:${ss}`;
+};
+const totalLabel = ms => { // 40초, 12분, 1시간 5분
+  const sec = Math.floor(ms / 1000), hh = Math.floor(sec / 3600), mm = Math.floor(sec / 60) % 60;
+  return hh ? `${hh}시간${mm ? ' ' + mm + '분' : ''}` : mm ? `${mm}분` : `${sec}초`;
+};
+// 남은 시간 글자: 남았으면 1:29:58, 넘겼으면 +5:00
+const leftText = id => (leftMs(id) >= 0 ? '' : '+') + clock(Math.sign(leftMs(id)) >= 0 ? Math.ceil(leftMs(id) / 1000) * 1000 : leftMs(id));
+
+function timerControls(t) {
+  const x = timers[t.id];
+  const box = h('div', { className: 'timer' });
+  if (!x?.target) { // 아직 시간을 안 정함 (예전 방식으로 잰 기록도 여기로)
+    const set = h('button', { type: 'button', className: 'set-timer', html: ICON.clock, title: '예상 시간을 정하고 거꾸로 세기' }, '시간');
+    set.ariaLabel = `${t.title} 타이머 시간 정하기`;
+    set.onclick = () => editTarget(t, box);
+    box.append(set);
+    return box;
+  }
+  const running = Boolean(x.startedAt);
+  box.classList.toggle('running', running);
+  box.classList.toggle('over', leftMs(t.id) < 0);
+  box.classList.toggle('has-time', spentMs(t.id) > 0);
+  const time = h('button', { type: 'button', className: 'timer-time', textContent: leftText(t.id), title: `남은 시간 (예상 ${totalLabel(x.target)}) · 눌러서 바꾸기` });
+  time.dataset.timer = t.id;
+  time.ariaLabel = `${t.title} 남은 시간, 눌러서 예상 시간 바꾸기`;
+  time.onclick = () => editTarget(t, box);
+  const play = h('button', { type: 'button', className: 'icon play', html: running ? ICON.pause : ICON.play, ariaLabel: `${t.title} 타이머 ${running ? '멈추기' : '시작'}`, title: running ? '멈추기' : '시작' });
+  play.onclick = () => toggleTimer(t.id);
+  const reset = h('button', { type: 'button', className: 'icon reset', html: ICON.reset, ariaLabel: `${t.title} 타이머 리셋`, title: '처음으로' });
+  reset.onclick = () => resetTimer(t.id, t.title);
+  box.append(time, play, reset);
+  return box;
+}
+
+// 시간 끝 알림: 짧은 '띵' 소리 + 탭 제목 (브라우저가 막으면 소리는 생략)
+function ring(id) {
+  const t = todos.find(x => x.id === id);
+  try {
+    const ctx = new AudioContext(), o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = 880; g.gain.setValueAtTime(0.2, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 1.2);
+    o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 1.2);
+  } catch {}
+  if (t) document.title = `⏰ 시간 끝: ${t.title}`;
+}
+
+// 세는 중인 타이머의 숫자만 1초마다 바꾼다 (목록 전체를 다시 그리지 않음)
+setInterval(() => {
+  for (const [id, x] of Object.entries(timers)) {
+    if (x.target && x.startedAt && !x.rang && leftMs(id) <= 0) { x.rang = true; saveTimers(); ring(Number(id)); }
+  }
+  document.querySelectorAll('.timer.running .timer-time').forEach(el => {
+    el.textContent = leftText(el.dataset.timer);
+    el.parentElement.classList.toggle('over', leftMs(el.dataset.timer) < 0);
+  });
+}, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) document.title = 'Todo Tada!'; });
 
 // 삭제: 하위 할 일이 있으면 함께 지워진다고 묻는다. 화면에서 먼저 빼고, 실패하면 되돌린다.
 async function removeTodo(t) {
   const kidCount = todos.filter(x => x.parent_id === t.id).length;
   const extra = kidCount ? `\n하위 할 일 ${kidCount}개도 함께 삭제됩니다.` : '';
-  if (!confirm(`"${t.title}"을(를) 삭제할까요?${extra}`)) return false;
+  if (!(await ask(`"${t.title}"을(를) 삭제할까요?${extra}`, '삭제', true))) return false;
   const before = todos;
   todos = todos.filter(x => x.id !== t.id && x.parent_id !== t.id);
   render();
-  try { await api('DELETE', `/api/todos/${t.id}`); } catch { todos = before; render(); }
+  try { await api('DELETE', `/api/todos/${t.id}`); delete timers[t.id]; saveTimers(); } catch { todos = before; render(); }
   return true;
 }
 
@@ -655,9 +842,10 @@ function render() {
   $('master').replaceChildren(...(rows.length ? rows
     : [h('li', { className: 'empty', textContent: todos.length ? '검색 결과가 없습니다' : '할 일이 없습니다. 위에서 첫 할 일을 추가해 보세요' })]));
 
-  // 오늘 목록: 순위가 붙은 할 일 아래에 그 하위 할 일을 들여 쓴다 (하위의 마감일과 상관없이)
+  // 오늘 목록: 순위가 붙은 할 일 아래에 그 하위 할 일을 들여 쓴다 (하위의 마감일과 상관없이).
+  // 타이머는 상위 할 일에만 (하위는 동시에 진행할 수 있어서 시간을 더하면 실제와 달라진다)
   todayUl.replaceChildren(...(todays.length
-    ? todays.flatMap((t, i) => [item(t, { rank: i + 1 }), ...(t.parent_id ? [] : todos.filter(k => k.parent_id === t.id).sort(byDue).map(k => item(k, { child: true })))])
+    ? todays.flatMap((t, i) => [item(t, { rank: i + 1, timer: !t.parent_id }), ...(t.parent_id ? [] : todos.filter(k => k.parent_id === t.id).sort(byDue).map(k => item(k, { child: true })))])
     : [h('li', { className: 'empty', textContent: '오늘 마감인 할 일이 없습니다' })]));
   if (subFor !== null) mountSubInput();
   renderWeek();
