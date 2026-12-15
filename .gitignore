@@ -1,0 +1,6 @@
+node_modules/
+.env
+todo.db
+todo.db-*
+.DS_Store
+.claude/

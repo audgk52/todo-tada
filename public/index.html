@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Todo Tada!</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  :root {
+    --bg: #f6f6f3; --card: #fff; --line: #ecebe7; --line-strong: #dcdbd6;
+    --text: #1d1d1b; --muted: #8b8a85; --faint: #b9b8b2;
+    --accent: #5b5bd6; --accent-soft: #eeeefc; --danger: #e5484d; --danger-soft: #fdecec;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 48px 20px 80px; background: var(--bg); color: var(--text);
+    font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 720px; margin: 0 auto; display: grid; gap: 20px; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; background: none; padding: 0; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+  svg { width: 16px; height: 16px; flex: none; }
+
+  /* 머리글 */
+  header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 0 4px; }
+  .eyebrow { margin: 0 0 2px; color: var(--muted); font-size: 14px; font-weight: 500; }
+  h1 { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -0.02em; }
+  h1 .bang { color: var(--accent); }
+  .stats { display: flex; gap: 8px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .stat b { color: var(--text); font-weight: 600; margin-left: 4px; }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 1px 2px rgb(0 0 0 / .03); }
+
+  /* 입력 카드 */
+  .composer { padding: 6px; }
+  .composer:focus-within { border-color: var(--line-strong); box-shadow: 0 2px 12px rgb(0 0 0 / .05); }
+  #title { width: 100%; border: 0; outline: 0; padding: 12px 12px 8px; font-size: 17px; background: none; }
+  #title::placeholder { color: var(--faint); }
+  .composer-bar { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 8px; flex-wrap: wrap; }
+  .tag-editor { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; flex: 1 1 220px; min-height: 34px; }
+  .tag-editor input { border: 0; outline: 0; background: none; flex: 1; min-width: 120px; padding: 4px 2px; font-size: 14px; }
+  .tag-editor input::placeholder { color: var(--faint); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; font-size: 14px; color: var(--muted); border: 1px solid var(--line); background: var(--card); position: relative; white-space: nowrap; }
+  .pill:hover { border-color: var(--line-strong); color: var(--text); }
+  .pill.set { color: var(--accent); border-color: transparent; background: var(--accent-soft); }
+  .primary { height: 34px; padding: 0 16px; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 600; font-size: 14px; }
+  .primary:hover { filter: brightness(1.08); }
+  .error { margin: 0; padding: 0 16px 10px; color: var(--danger); font-size: 13px; }
+  .error:empty { display: none; }
+  .hidden-date { position: absolute; inset: 0; opacity: 0; pointer-events: none; width: 100%; }
+
+  /* 목록 카드 */
+  .list-card { padding: 18px 8px 8px; }
+  .list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 12px 12px; flex-wrap: wrap; }
+  h2 { margin: 0; font-size: 16px; font-weight: 700; display: flex; align-items: baseline; gap: 8px; }
+  h2 small { color: var(--muted); font-weight: 500; font-size: 13px; }
+  .hint { color: var(--faint); font-size: 12px; }
+  .search { display: flex; align-items: center; gap: 6px; background: var(--bg); border-radius: 10px; padding: 0 10px; height: 34px; flex: 0 1 240px; color: var(--muted); }
+  .search input { border: 0; outline: 0; background: none; width: 100%; font-size: 14px; color: var(--text); }
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 12px 10px; }
+  .filters:empty { display: none; }
+  .filter { height: 28px; padding: 0 10px; border-radius: 999px; font-size: 13px; color: var(--muted); background: var(--bg); border: 1px solid transparent; }
+  .filter:hover { color: var(--text); }
+  .filter.on { border-color: currentColor; }
+
+  ul { list-style: none; margin: 0; padding: 0; }
+  #master { max-height: 280px; overflow-y: auto; scrollbar-width: thin; }
+
+  /* 할 일 한 줄 */
+  .todo { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 10px; position: relative; }
+  .todo:hover { background: #fafaf8; }
+  .todo + .todo::before { content: ""; position: absolute; top: 0; left: 44px; right: 12px; border-top: 1px solid var(--line); }
+  .todo:hover::before, .todo:hover + .todo::before { border-color: transparent; }
+  .check { flex: none; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; border: 1.5px solid var(--line-strong); display: grid; place-items: center; color: #fff; transition: background .15s, border-color .15s; }
+  .check:hover { border-color: var(--accent); }
+  .check svg { width: 12px; height: 12px; opacity: 0; }
+  .done .check { background: var(--accent); border-color: var(--accent); }
+  .done .check svg { opacity: 1; }
+  .body { flex: 1; min-width: 0; }
+  .title { word-break: break-word; cursor: text; }
+  .done .title { color: var(--faint); text-decoration: line-through; }
+  .edit { width: 100%; border: 0; outline: 0; padding: 0; background: none; border-bottom: 1px solid var(--accent); }
+  .meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+  .meta:empty { display: none; }
+  .due { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+  .due.today { color: var(--accent); font-weight: 600; }
+  .due.over { color: var(--danger); font-weight: 600; }
+  .due svg { width: 12px; height: 12px; }
+  .chip { display: inline-flex; align-items: center; gap: 2px; height: 22px; padding: 0 8px; border-radius: 6px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .chip button { display: grid; place-items: center; width: 14px; height: 14px; margin-right: -4px; border-radius: 4px; opacity: .55; }
+  .chip button:hover { opacity: 1; background: rgb(0 0 0 / .06); }
+  .chip button svg { width: 10px; height: 10px; }
+  .tag-input { width: 90px; height: 22px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 6px; font-size: 12px; outline: 0; }
+  .actions { display: flex; gap: 2px; opacity: 0; transition: opacity .12s; }
+  .todo:hover .actions, .todo:focus-within .actions { opacity: 1; }
+  @media (hover: none) { .actions { opacity: 1; } }
+  .icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--muted); position: relative; }
+  .icon:hover { background: var(--bg); color: var(--text); }
+  .icon.del:hover { background: var(--danger-soft); color: var(--danger); }
+  .empty { padding: 20px 12px 24px; text-align: center; color: var(--faint); font-size: 14px; }
+
+  /* 오늘 할 일: 순위 + 드래그 */
+  .today-card { border-color: #e2e2f8; }
+  .rank { flex: none; width: 20px; margin-top: 1px; text-align: center; font-size: 13px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .done .rank { color: var(--faint); }
+  .grip { flex: none; display: grid; place-items: center; width: 18px; height: 22px; margin-left: -6px; color: var(--faint); cursor: grab; border-radius: 4px; }
+  .grip:hover { color: var(--muted); background: var(--bg); }
+  .dragging { opacity: .45; }
+  #today .todo.dragging { background: var(--accent-soft); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <p class="eyebrow" id="dateline"></p>
+      <h1>Todo Tada<span class="bang">!</span></h1>
+    </div>
+    <div class="stats" id="stats"></div>
+  </header>
+
+  <form id="add" class="card composer" autocomplete="off">
+    <input id="title" type="text" placeholder="무엇을 해야 하나요?" aria-label="새 할 일 제목" maxlength="200">
+    <div class="composer-bar">
+      <div class="tag-editor" id="newTags">
+        <input id="tagInput" type="text" placeholder="# 태그 입력 후 Enter" aria-label="태그" list="tagList" maxlength="21">
+      </div>
+      <button type="button" class="pill" id="duePill"></button>
+      <button class="primary">추가</button>
+    </div>
+    <p class="error" id="error" role="alert"></p>
+  </form>
+
+  <section class="card list-card" aria-labelledby="master-h">
+    <div class="list-head">
+      <h2 id="master-h">전체 <small id="master-count"></small></h2>
+      <label class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="search" type="search" placeholder="제목 검색" aria-label="제목 검색">
+      </label>
+    </div>
+    <div class="filters" id="filters" aria-label="태그 필터"></div>
+    <ul id="master"></ul>
+  </section>
+
+  <section class="card list-card today-card" aria-labelledby="today-h">
+    <div class="list-head">
+      <h2 id="today-h">오늘 <small id="today-date"></small></h2>
+      <span class="hint">끌어서 우선순위를 정하세요</span>
+    </div>
+    <ul id="today"></ul>
+  </section>
+</main>
+<datalist id="tagList"></datalist>
+
+<script>
+const DEFAULT_TAGS = ['공부', '운동', '개인', '일', '건강', '집안일', '금융', '약속'];
+// 태그 색 번호(0~7) → [배경, 글자]
+const COLORS = [['#eeedfe','#3c3489'], ['#e1f5ee','#085041'], ['#faece7','#712b13'], ['#fbeaf0','#72243e'],
+                ['#e6f1fb','#0c447c'], ['#eaf3de','#27500a'], ['#faeeda','#633806'], ['#f1efe8','#444441']];
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+const ICON = {
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
+  tag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 12V4.5A1.5 1.5 0 0 1 4.5 3H12l9 9-9 9-9-9z"/><circle cx="7.5" cy="7.5" r="1.3" fill="currentColor"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></svg>',
+  grip: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>',
+};
+
+let todos = [];
+let newTags = [];
+let newDue = null;
+let query = '';
+const activeFilters = new Set();
+const $ = id => document.getElementById(id);
+
+// 로컬 시간대 기준 YYYY-MM-DD (toISOString은 UTC라 쓰지 않음)
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const todayStr = () => ymd(new Date());
+const cleanTag = s => s.trim().replace(/^#+/, '').trim();
+
+// 'YYYY-MM-DD'(저장 형식) → 'YYYY/MM/DD (요일)'(화면 표시). 오늘·내일·어제는 앞에 붙인다.
+function dueLabel(s) {
+  const [y, m, d] = s.split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  const now = new Date(); now.setHours(0, 0, 0, 0);
+  const rel = { 0: '오늘 · ', 1: '내일 · ', '-1': '어제 · ' }[Math.round((date - now) / 86400000)] || '';
+  return `${rel}${s.replaceAll('-', '/')} (${WEEKDAYS[date.getDay()]})`;
+}
+
+// 요소 만들기. 사용자 글자는 항상 textContent로 넣는다. html은 위의 고정 아이콘에만 쓴다.
+function h(tag, props = {}, ...children) {
+  const { html, ...rest } = props;
+  const el = Object.assign(document.createElement(tag), rest);
+  if (html) el.innerHTML = html;
+  el.append(...children.filter(c => c != null));
+  return el;
+}
+
+async function api(method, path, body) {
+  $('error').textContent = '';
+  const res = await fetch(path, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) {
+    const msg = (await res.json().catch(() => ({}))).error || `요청 실패 (${res.status})`;
+    $('error').textContent = msg;
+    throw new Error(msg);
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+async function load() {
+  todos = await api('GET', '/api/todos');
+  render();
+}
+
+async function update(id, patch) {
+  const updated = await api('PATCH', `/api/todos/${id}`, patch);
+  todos = todos.map(t => (t.id === id ? updated : t));
+  render();
+}
+
+function chip(tag, onRemove) {
+  const [bg, fg] = COLORS[tag.color ?? 7];
+  const el = h('span', { className: 'chip' }, '#' + tag.name);
+  el.style.background = bg;
+  el.style.color = fg;
+  if (onRemove) el.append(h('button', { type: 'button', html: ICON.x, ariaLabel: `${tag.name} 태그 빼기`, onclick: onRemove }));
+  return el;
+}
+
+// 숨긴 date 입력 + 버튼. 버튼을 누르면 브라우저 날짜 선택 창이 열린다.
+function datePicker(button, value, onPick) {
+  const input = h('input', { type: 'date', className: 'hidden-date', value: value || '', tabIndex: -1, ariaHidden: 'true' });
+  input.onchange = () => onPick(input.value || null);
+  button.style.position = 'relative';
+  button.append(input);
+  button.addEventListener('click', () => { try { input.showPicker(); } catch { input.click(); } });
+}
+
+// 전체 목록: 미완료 먼저 → 마감일 빠른 순 → 마감일 없는 것은 뒤
+const byDue = (a, b) =>
+  a.done - b.done ||
+  (a.due_date === null) - (b.due_date === null) ||
+  (a.due_date || '').localeCompare(b.due_date || '') ||
+  a.id - b.id;
+// 오늘 할 일: 미완료 먼저 → 사용자가 정한 순서 → 순서가 없는 새 할 일은 뒤
+const byOrder = (a, b) =>
+  a.done - b.done ||
+  (a.sort_order ?? Infinity) - (b.sort_order ?? Infinity) ||
+  a.id - b.id;
+
+function item(t, opts = {}) {
+  const li = h('li', { className: 'todo' + (t.done ? ' done' : '') });
+  li.dataset.id = t.id;
+
+  if (opts.rank) {
+    const grip = h('button', { type: 'button', className: 'grip', html: ICON.grip, ariaLabel: `${t.title} 순서 옮기기 (위·아래 화살표)` });
+    grip.onpointerdown = () => { li.draggable = true; };
+    grip.onkeydown = e => {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      moveInToday(t.id, e.key === 'ArrowUp' ? -1 : 1);
+    };
+    li.append(grip, h('span', { className: 'rank', textContent: opts.rank }));
+  }
+
+  const check = h('button', { type: 'button', className: 'check', html: ICON.check, role: 'checkbox', ariaChecked: String(t.done), ariaLabel: `${t.title} 완료` });
+  check.onclick = () => update(t.id, { done: !t.done });
+
+  const title = h('div', { className: 'title', textContent: t.title, title: '더블클릭해서 수정' });
+  title.ondblclick = () => {
+    const input = h('input', { type: 'text', className: 'edit', value: t.title, maxLength: 200, ariaLabel: '제목 수정' });
+    let cancelled = false;
+    input.onkeydown = e => {
+      if (e.isComposing) return; // 한글 조합 중 Enter는 무시
+      if (e.key === 'Enter') input.blur();
+      if (e.key === 'Escape') { cancelled = true; input.blur(); }
+    };
+    input.onblur = () => {
+      const v = input.value.trim();
+      if (cancelled || !v || v === t.title) return render();
+      update(t.id, { title: v }).catch(render);
+    };
+    title.replaceWith(input);
+    input.focus();
+    input.select();
+  };
+
+  const names = t.tags.map(x => x.name);
+  const meta = h('div', { className: 'meta' });
+  if (t.due_date && !opts.rank) { // 오늘 목록에서는 날짜가 모두 오늘이라 생략
+    const cls = t.due_date === todayStr() ? ' today' : (!t.done && t.due_date < todayStr() ? ' over' : '');
+    meta.append(h('span', { className: 'due' + cls, html: ICON.cal }, dueLabel(t.due_date)));
+  }
+  meta.append(...t.tags.map(tag => chip(tag, () => update(t.id, { tags: names.filter(n => n !== tag.name) }))));
+
+  const tagBtn = h('button', { type: 'button', className: 'icon', html: ICON.tag, ariaLabel: '태그 붙이기', title: '태그 붙이기' });
+  tagBtn.onclick = () => {
+    const input = h('input', { type: 'text', className: 'tag-input', placeholder: '태그', ariaLabel: '태그 이름', maxLength: 21 });
+    input.setAttribute('list', 'tagList');
+    input.onkeydown = e => {
+      if (e.isComposing) return;
+      if (e.key === 'Escape') return render();
+      if (e.key !== 'Enter') return;
+      const name = cleanTag(input.value);
+      if (name && !names.includes(name)) update(t.id, { tags: [...names, name] });
+      else render();
+    };
+    input.onblur = () => setTimeout(render, 150);
+    meta.append(input);
+    input.focus();
+  };
+
+  const dateBtn = h('button', { type: 'button', className: 'icon', html: ICON.cal, ariaLabel: '마감일 바꾸기', title: '마감일 (지우려면 선택 창에서 삭제)' });
+  datePicker(dateBtn, t.due_date, v => update(t.id, { due_date: v }));
+
+  const del = h('button', { type: 'button', className: 'icon del', html: ICON.trash, ariaLabel: '삭제', title: '삭제' });
+  del.onclick = async () => {
+    if (!confirm(`"${t.title}"을(를) 삭제할까요?`)) return;
+    await api('DELETE', `/api/todos/${t.id}`);
+    todos = todos.filter(x => x.id !== t.id && x.parent_id !== t.id);
+    render();
+  };
+
+  li.append(check, h('div', { className: 'body' }, title, meta), h('div', { className: 'actions' }, tagBtn, dateBtn, del));
+  return li;
+}
+
+function fill(ul, list, emptyText, opts) {
+  ul.replaceChildren(...(list.length
+    ? list.map((t, i) => item(t, opts?.rank ? { rank: i + 1 } : {}))
+    : [h('li', { className: 'empty', textContent: emptyText })]));
+}
+
+const todayList = () => todos.filter(t => t.due_date === todayStr()).sort(byOrder);
+
+// 오늘 할 일 순서를 ids 순서로 저장한다
+async function saveTodayOrder(ids) {
+  ids.forEach((id, i) => { const t = todos.find(x => x.id === id); if (t) t.sort_order = i; });
+  render();
+  await api('PUT', '/api/todos/order', { ids }).catch(load);
+}
+
+async function moveInToday(id, step) {
+  const ids = todayList().map(t => t.id);
+  const i = ids.indexOf(id), j = i + step;
+  if (j < 0 || j >= ids.length) return;
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+  await saveTodayOrder(ids);
+  document.querySelector(`#today [data-id="${id}"] .grip`)?.focus();
+}
+
+// 드래그: 끄는 동안 줄을 실제로 옮겨 보여 주고, 놓으면 그 순서를 저장한다
+const todayUl = $('today');
+let dragged = null;
+todayUl.addEventListener('dragstart', e => {
+  dragged = e.target.closest('.todo');
+  if (!dragged) return;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', dragged.dataset.id);
+  requestAnimationFrame(() => dragged?.classList.add('dragging'));
+});
+todayUl.addEventListener('dragover', e => {
+  if (!dragged) return;
+  e.preventDefault();
+  const over = e.target.closest('.todo');
+  if (!over || over === dragged) return;
+  const r = over.getBoundingClientRect();
+  todayUl.insertBefore(dragged, e.clientY < r.top + r.height / 2 ? over : over.nextSibling);
+});
+todayUl.addEventListener('drop', e => e.preventDefault());
+todayUl.addEventListener('dragend', () => {
+  if (!dragged) return;
+  dragged.draggable = false;
+  dragged = null;
+  const ids = [...todayUl.querySelectorAll('.todo')].map(li => Number(li.dataset.id));
+  const before = todayList().map(t => t.id);
+  ids.join() === before.join() ? render() : saveTodayOrder(ids);
+});
+document.addEventListener('pointerup', () => { if (!dragged) todayUl.querySelectorAll('[draggable="true"]').forEach(li => (li.draggable = false)); });
+
+function render() {
+  const now = new Date();
+  const today = todayStr();
+  $('dateline').textContent = `${now.getMonth() + 1}월 ${now.getDate()}일 ${WEEKDAYS[now.getDay()]}요일`;
+  $('today-date').textContent = `${today.replaceAll('-', '/')} (${WEEKDAYS[now.getDay()]})`;
+
+  const todays = todayList();
+  const left = todos.filter(t => !t.done).length;
+  const todayLeft = todays.filter(t => !t.done).length;
+  $('stats').replaceChildren(
+    h('span', { className: 'stat' }, '남은 일', h('b', { textContent: left })),
+    h('span', { className: 'stat' }, '오늘', h('b', { textContent: `${todays.length - todayLeft}/${todays.length}` })));
+
+  // 할 일에 붙어 있는 태그 (이름 → 색)
+  const used = new Map();
+  for (const t of todos) for (const tag of t.tags) used.set(tag.name, tag);
+  for (const name of activeFilters) if (!used.has(name)) activeFilters.delete(name);
+
+  $('tagList').replaceChildren(...[...new Set([...DEFAULT_TAGS, ...used.keys()])].map(v => h('option', { value: v })));
+
+  $('filters').replaceChildren(...[...used.values()].sort((a, b) => a.name.localeCompare(b.name)).map(tag => {
+    const on = activeFilters.has(tag.name);
+    const b = h('button', { type: 'button', className: 'filter' + (on ? ' on' : ''), textContent: '#' + tag.name, ariaPressed: String(on) });
+    if (on) { b.style.background = COLORS[tag.color][0]; b.style.color = COLORS[tag.color][1]; }
+    b.onclick = () => { on ? activeFilters.delete(tag.name) : activeFilters.add(tag.name); render(); };
+    return b;
+  }));
+
+  const q = query.toLowerCase();
+  const shown = todos.filter(t =>
+    t.title.toLowerCase().includes(q) &&
+    (!activeFilters.size || t.tags.some(tag => activeFilters.has(tag.name))));
+  $('master-count').textContent = shown.length === todos.length ? `${todos.length}` : `${shown.length} / ${todos.length}`;
+  fill($('master'), [...shown].sort(byDue), todos.length ? '검색 결과가 없습니다' : '할 일이 없습니다. 위에서 첫 할 일을 추가해 보세요');
+
+  fill(todayUl, todays, '오늘 마감인 할 일이 없습니다', { rank: true });
+}
+
+function renderComposer() {
+  $('newTags').replaceChildren(
+    ...newTags.map(name => chip({ name, color: 7 }, () => { newTags = newTags.filter(n => n !== name); renderComposer(); })),
+    $('tagInput'));
+  const pill = $('duePill');
+  pill.replaceChildren();
+  pill.className = 'pill' + (newDue ? ' set' : '');
+  pill.ariaLabel = newDue ? `마감일 ${newDue}, 바꾸기` : '마감일 정하기';
+  pill.insertAdjacentHTML('beforeend', ICON.cal);
+  pill.append(newDue ? dueLabel(newDue) : '마감일');
+  datePicker(pill, newDue, v => { newDue = v; renderComposer(); });
+}
+
+function takeTagInput() {
+  const name = cleanTag($('tagInput').value);
+  $('tagInput').value = '';
+  if (!name) return;
+  if (name.length > 20) { $('error').textContent = '태그 이름은 1~20자여야 합니다'; return; }
+  if (!newTags.includes(name)) newTags.push(name);
+  renderComposer();
+  $('tagInput').focus();
+}
+
+$('tagInput').onkeydown = e => {
+  if (e.isComposing) return; // 한글 조합 중 Enter는 무시 (마지막 글자가 남는 문제 방지)
+  if (e.key === 'Enter' && $('tagInput').value.trim()) { e.preventDefault(); takeTagInput(); }
+  if (e.key === 'Backspace' && !$('tagInput').value && newTags.length) { newTags.pop(); renderComposer(); $('tagInput').focus(); }
+};
+
+$('add').onsubmit = async e => {
+  e.preventDefault();
+  takeTagInput();
+  const title = $('title').value.trim();
+  if (!title) { $('title').focus(); return; }
+  // 요청을 기다리는 동안 새로 입력한 내용이 지워지지 않게, 폼을 먼저 비우고 실패하면 되돌린다
+  const draft = { title, due_date: newDue, tags: newTags };
+  $('title').value = '';
+  newTags = [];
+  newDue = null;
+  renderComposer();
+  $('title').focus();
+  try {
+    todos.push(await api('POST', '/api/todos', draft));
+    render();
+  } catch {
+    if (!$('title').value) { $('title').value = draft.title; newTags = draft.tags; newDue = draft.due_date; renderComposer(); }
+  }
+};
+
+$('search').oninput = () => { query = $('search').value.trim(); render(); };
+
+renderComposer();
+load();
+</script>
+</body>
+</html>

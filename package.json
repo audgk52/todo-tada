@@ -1,0 +1,21 @@
+{
+  "name": "todo-tada",
+  "version": "1.0.0",
+  "description": "Todo Tada! — 로컬 SQLite에서 Supabase까지 가는 Todo 앱",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "express": "^5.3.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
