@@ -50,22 +50,24 @@ async function signIn(email, password) {
 
 // 태그 연결을 names 목록으로 통째로 바꾼다. 없는 태그는 새로 만든다. fresh면 지울 연결이 없다.
 // ponytail: 여러 요청이라 중간에 실패하면 일부만 바뀔 수 있음. 필요해지면 Postgres 함수(RPC) 하나로 묶는다.
+// 사용자가 입력한 태그 이름은 주소(URL)에 넣지 않는다. 내 태그를 전부 읽어 와서 코드에서 이름을 비교한다.
+// (Supabase 앞단 방화벽이 URL 속 SQL처럼 생긴 글자를 차단하기 때문. 이름은 요청 본문(JSON)으로만 보낸다)
+const myTags = async db => ok(await db.from('tags').select('id, name')); // RLS로 내 태그만, 사용자당 수십 개 수준
 async function setTags(db, todoId, names, fresh = false) {
-  const [, haveRes, countRes] = await Promise.all([
+  const [, all] = await Promise.all([
     fresh ? null : db.from('todo_tags').delete().eq('todo_id', todoId).then(ok),
-    names.length ? db.from('tags').select('id, name').in('name', names) : { data: [] },
-    names.length ? db.from('tags').select('id', { count: 'exact', head: true }) : { count: 0 },
+    names.length ? myTags(db) : [],
   ]);
   if (!names.length) return;
-  const have = ok(haveRes);
+  const have = all.filter(t => names.includes(t.name));
   const missing = names.filter(n => !have.some(t => t.name === n));
   if (missing.length) {
     const made = ok(await db.from('tags')
-      .upsert(missing.map((name, i) => ({ name, color: ((countRes.count ?? 0) + i) % 8 })), { onConflict: 'user_id,name', ignoreDuplicates: true })
+      .upsert(missing.map((name, i) => ({ name, color: (all.length + i) % 8 })), { onConflict: 'user_id,name', ignoreDuplicates: true })
       .select('id, name'));
     have.push(...made);
     // 동시에 같은 태그가 만들어져 upsert가 건너뛴 경우를 위해 한 번 더 읽는다
-    if (have.length < names.length) have.push(...ok(await db.from('tags').select('id, name').in('name', missing)));
+    if (have.length < names.length) have.push(...(await myTags(db)).filter(t => missing.includes(t.name)));
   }
   const ids = [...new Set(names.map(n => have.find(t => t.name === n)?.id).filter(Boolean))];
   ok(await db.from('todo_tags').insert(ids.map(tag_id => ({ todo_id: todoId, tag_id }))));
@@ -84,7 +86,12 @@ async function addTodo(token, { title, due_date = null, parent_id = null, tags =
   const db = as(token);
   const row = ok(await db.from('todos').insert({ title, due_date, parent_id }).select(WITH_TAGS).single());
   if (!tags.length) return shape(row); // 태그가 없으면 요청 1번으로 끝
-  await setTags(db, row.id, tags, true);
+  try {
+    await setTags(db, row.id, tags, true);
+  } catch (err) {
+    await db.from('todos').delete().eq('id', row.id); // 태그 저장이 실패하면 반쯤 만든 할 일을 남기지 않는다
+    throw err;
+  }
   return getTodo(token, row.id, db);
 }
 
