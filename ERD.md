@@ -46,4 +46,4 @@ erDiagram
 - 태그 이름은 사용자마다 따로다. A와 B가 둘 다 `공부` 태그를 가져도 서로 다른 행이다.
 - `auth_users`는 Supabase가 관리하는 `auth.users` 표다. 직접 만들지 않는다.
 
-표를 만드는 SQL: `supabase.sql` (2단계), 1단계 SQLite 스키마는 `PRD.md` 7장.
+표를 만드는 SQL: `supabase.sql` (2단계), 1단계 SQLite 스키마는 `PRD.md` 7장에 있습니다.

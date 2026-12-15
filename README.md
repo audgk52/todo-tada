@@ -56,6 +56,7 @@ npm start              # http://localhost:3000
 | `supabase.sql` | 표 3개(todos, tags, todo_tags), RLS 정책, 권한 |
 | `api.test.js` | 계정 분리 자동 검사 (`npm test`, `.env`에 테스트 계정 필요) |
 | `PRD.md` | 요구사항 문서 |
+| `ERD.md` | DB 구조도 (표·관계) |
 | `docs/verification.md` | 계정 분리 검증 기록 (curl, F12 콘솔) |
 | `screenshots/` | 작동 화면 캡처 |
 
